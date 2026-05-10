@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import './App.css'
 
 type Direction = 'ltr' | 'rtl'
@@ -19,13 +19,32 @@ type Puff = {
   char: string
 }
 
+type Confetti = {
+  id: number
+  left: number
+  delay: number
+  duration: number
+  drift: number
+  char: string
+}
+
+type Celebration = {
+  id: number
+  count: number
+  confetti: Confetti[]
+}
+
 const TRAIN_EMOJIS = ['🚂', '🚃', '🚅', '🚋', '🚄']
 const PUFF_CHARS = ['·', '°', '・', '∘']
+const CELEBRATION_CHARS = ['🎉', '✨', '🎊', '⭐', '🎆', '🎇']
 const LANE_COUNT = 5
 const DISPATCH_THROTTLE_MS = 120
 const PUFF_COUNT = 4
 const MIN_DURATION_MS = 4500
 const MAX_DURATION_MS = 7500
+const CELEBRATION_INTERVAL = 10
+const CELEBRATION_DURATION_MS = 2400
+const CONFETTI_COUNT = 18
 
 function pick<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)]
@@ -34,6 +53,7 @@ function pick<T>(arr: readonly T[]): T {
 function App() {
   const [trains, setTrains] = useState<Train[]>([])
   const [puffs, setPuffs] = useState<Puff[]>([])
+  const [celebration, setCelebration] = useState<Celebration | null>(null)
   const [count, setCount] = useState(0)
   const [muted, setMuted] = useState<boolean>(() => {
     if (typeof localStorage === 'undefined') return false
@@ -107,7 +127,21 @@ function App() {
     }
 
     setTrains((prev) => [...prev, train])
-    setCount((c) => c + 1)
+    setCount((c) => {
+      const next = c + 1
+      if (next % CELEBRATION_INTERVAL === 0) {
+        const confetti: Confetti[] = Array.from({ length: CONFETTI_COUNT }, () => ({
+          id: nextIdRef.current++,
+          left: Math.random() * 100,
+          delay: Math.random() * 300,
+          duration: 1600 + Math.random() * 1200,
+          drift: (Math.random() - 0.5) * 30,
+          char: pick(CELEBRATION_CHARS),
+        }))
+        setCelebration({ id: nextIdRef.current++, count: next, confetti })
+      }
+      return next
+    })
     setHasDispatched(true)
     playChoo()
 
@@ -126,6 +160,14 @@ function App() {
       }, t)
     }
   }, [playChoo])
+
+  useEffect(() => {
+    if (!celebration) return
+    const timer = setTimeout(() => {
+      setCelebration((current) => (current?.id === celebration.id ? null : current))
+    }, CELEBRATION_DURATION_MS)
+    return () => clearTimeout(timer)
+  }, [celebration])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -183,6 +225,29 @@ function App() {
       >
         {muted ? '🔇' : '🔊'}
       </button>
+
+      {celebration && (
+        <div className="celebration" role="status" aria-live="polite">
+          {celebration.confetti.map((c) => (
+            <span
+              key={c.id}
+              className="confetti"
+              style={{
+                left: `${c.left}vw`,
+                animationDelay: `${c.delay}ms`,
+                animationDuration: `${c.duration}ms`,
+                '--drift': `${c.drift}vw`,
+              } as CSSProperties}
+            >
+              {c.char}
+            </span>
+          ))}
+          <div className="celebration-card">
+            <div className="celebration-count">{celebration.count}</div>
+            <div className="celebration-label">trains dispatched!</div>
+          </div>
+        </div>
+      )}
 
       <div className="counter" aria-live="polite">
         {count} {count === 1 ? 'train' : 'trains'} dispatched
